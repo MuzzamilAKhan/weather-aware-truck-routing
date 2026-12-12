@@ -48,11 +48,13 @@ class RouteRequestSerializer(serializers.Serializer):
         default=25,
     )
 
+    include_weather = serializers.BooleanField(
+        default=False,
+    )
+
     def validate_departure_time(self, value):
         if value <= timezone.now():
-            raise serializers.ValidationError(
-                "Departure time must be in the future."
-            )
+            raise serializers.ValidationError("Departure time must be in the future.")
 
         return value
 
@@ -63,9 +65,7 @@ class RouteRequestSerializer(serializers.Serializer):
         if origin == destination:
             raise serializers.ValidationError(
                 {
-                    "destination": (
-                        "Destination must differ from origin."
-                    ),
+                    "destination": ("Destination must differ from origin."),
                 }
             )
 

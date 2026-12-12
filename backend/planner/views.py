@@ -1,3 +1,7 @@
+import httpx
+
+from django.conf import settings
+
 from rest_framework import status
 from rest_framework.decorators import (
     api_view,
@@ -7,13 +11,24 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from .serializers import RouteRequestSerializer
+
 from .services.checkpoints import (
     CheckpointError,
     sample_route,
 )
+
 from .services.tomtom import (
     RoutingError,
     plan_routes,
+)
+
+from .services.weather import (
+    OpenMeteoClient,
+    WeatherError,
+)
+
+from .services.trip_weather import (
+    enrich_routes_with_weather,
 )
 
 
@@ -24,9 +39,8 @@ class RoutePlanningThrottle(AnonRateThrottle):
 
 @api_view(["GET"])
 def health_check(request):
-    """
-    Lightweight application liveness endpoint.
-    """
+    """Lightweight application liveness endpoint."""
+
     return Response(
         {
             "status": "healthy",
@@ -40,8 +54,8 @@ def health_check(request):
 @throttle_classes([RoutePlanningThrottle])
 def calculate_routes(request):
     """
-    Calculate truck routes and generate distance-based
-    checkpoints with estimated arrival timestamps.
+    Calculate truck route alternatives, checkpoints,
+    estimated arrival times and optional weather forecasts.
     """
 
     serializer = RouteRequestSerializer(
@@ -51,9 +65,12 @@ def calculate_routes(request):
     serializer.is_valid(raise_exception=True)
 
     data = serializer.validated_data
+
     interval = data["sampling_interval_miles"]
+    include_weather = data["include_weather"]
 
     try:
+
         result = plan_routes(
             origin=data["origin"],
             destination=data["destination"],
@@ -61,22 +78,39 @@ def calculate_routes(request):
         )
 
         for route in result["routes"]:
+
             checkpoints = sample_route(
                 route,
                 interval,
             )
 
             route["checkpoints"] = checkpoints
+
             route["checkpoint_count"] = len(checkpoints)
 
         result["sampling_interval_miles"] = interval
 
         result["total_checkpoints"] = sum(
-            route["checkpoint_count"]
-            for route in result["routes"]
+            route["checkpoint_count"] for route in result["routes"]
         )
 
-    except RoutingError as exc:
+        if include_weather:
+
+            with httpx.Client(
+                timeout=settings.EXTERNAL_API_TIMEOUT,
+            ) as client:
+
+                provider = OpenMeteoClient(client)
+
+                result = enrich_routes_with_weather(
+                    result,
+                    provider,
+                )
+
+        result["weather_included"] = include_weather
+
+    except (RoutingError, WeatherError) as exc:
+
         return Response(
             {
                 "error": {
@@ -88,13 +122,13 @@ def calculate_routes(request):
         )
 
     except CheckpointError:
+
         return Response(
             {
                 "error": {
                     "code": "checkpoint_generation_failed",
                     "message": (
-                        "Route checkpoint data could "
-                        "not be calculated reliably."
+                        "Route checkpoint data could " "not be calculated reliably."
                     ),
                 }
             },
