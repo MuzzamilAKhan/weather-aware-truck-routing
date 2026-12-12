@@ -3,8 +3,11 @@ from django.utils.dateparse import parse_datetime
 
 from rest_framework import serializers
 
+from .services.checkpoints import SUPPORTED_INTERVALS
+
 
 class AwareDateTimeField(serializers.DateTimeField):
+    """Require an explicit timezone in departure timestamps."""
 
     def to_internal_value(self, value):
         if isinstance(value, str):
@@ -24,6 +27,7 @@ class AwareDateTimeField(serializers.DateTimeField):
 
 
 class RouteRequestSerializer(serializers.Serializer):
+    """Validate truck route planning requests."""
 
     origin = serializers.CharField(
         min_length=2,
@@ -38,6 +42,11 @@ class RouteRequestSerializer(serializers.Serializer):
     )
 
     departure_time = AwareDateTimeField()
+
+    sampling_interval_miles = serializers.ChoiceField(
+        choices=sorted(SUPPORTED_INTERVALS),
+        default=25,
+    )
 
     def validate_departure_time(self, value):
         if value <= timezone.now():
