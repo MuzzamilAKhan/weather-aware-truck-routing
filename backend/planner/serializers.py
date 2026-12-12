@@ -52,6 +52,11 @@ class RouteRequestSerializer(serializers.Serializer):
         default=False,
     )
 
+    load_weight_lbs = serializers.IntegerField(
+        min_value=0,
+        required=False,
+    )
+
     def validate_departure_time(self, value):
         if value <= timezone.now():
             raise serializers.ValidationError("Departure time must be in the future.")

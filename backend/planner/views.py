@@ -31,6 +31,10 @@ from .services.trip_weather import (
     enrich_routes_with_weather,
 )
 
+from .services.recommendation import (
+    apply_risk_analysis,
+)
+
 
 class RoutePlanningThrottle(AnonRateThrottle):
     scope = "route_planning"
@@ -54,8 +58,8 @@ def health_check(request):
 @throttle_classes([RoutePlanningThrottle])
 def calculate_routes(request):
     """
-    Calculate truck route alternatives, checkpoints,
-    estimated arrival times and optional weather forecasts.
+    Calculate truck routes, checkpoint ETAs,
+    weather forecasts and load-aware recommendations.
     """
 
     serializer = RouteRequestSerializer(
@@ -67,7 +71,10 @@ def calculate_routes(request):
     data = serializer.validated_data
 
     interval = data["sampling_interval_miles"]
+
     include_weather = data["include_weather"]
+
+    load_weight = data.get("load_weight_lbs")
 
     try:
 
@@ -108,6 +115,17 @@ def calculate_routes(request):
                 )
 
         result["weather_included"] = include_weather
+
+        risk_included = include_weather and load_weight is not None
+
+        if risk_included:
+
+            result = apply_risk_analysis(
+                result,
+                load_weight,
+            )
+
+        result["risk_included"] = risk_included
 
     except (RoutingError, WeatherError) as exc:
 
