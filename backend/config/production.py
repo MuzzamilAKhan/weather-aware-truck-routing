@@ -53,3 +53,7 @@ WHITENOISE_IMMUTABLE_FILE_TEST = vite_immutable_file_test
 # Keep the prototype's process-local cache bounded on a small instance.
 CACHES["default"].setdefault("OPTIONS", {})["MAX_ENTRIES"] = 512
 DATA_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024
+
+# Allow legitimate cross-origin map tile requests
+# without exposing URL paths or query parameters.
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
