@@ -1,0 +1,4 @@
+-r requirements.txt
+# Linux production WSGI server and static-file serving.
+gunicorn==27.0.1
+whitenoise==6.12.0
